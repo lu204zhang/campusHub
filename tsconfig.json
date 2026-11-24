@@ -39,6 +39,8 @@
     "moduleDetection": "force",
     "skipLibCheck": true
   },
+  // Without this, ts-node (npm run dev, e2e:server) skips src/types/express.d.ts.
+  "ts-node": { "files": true },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "src/test", "src/**/*.test.ts"]
 }

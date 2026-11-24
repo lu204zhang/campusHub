@@ -41,7 +41,7 @@ function UserReservations({
         <p className={styles.empty}>You have no bookings yet.</p>
       )}
 
-      <ul className={styles.list}>
+      <ul className={styles.list} aria-label="My bookings">
         {reservations.map((reservation) => (
           <li key={reservation.id} className={styles.row}>
             <div className={styles.details}>

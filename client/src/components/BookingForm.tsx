@@ -84,8 +84,14 @@ function BookingForm({
   }
 
   return (
-    <form className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
-      <h3 className={styles.title}>Book {resource.name}</h3>
+    <form
+      className={styles.form}
+      aria-labelledby="booking-form-title"
+      onSubmit={(event) => void handleSubmit(event)}
+    >
+      <h3 id="booking-form-title" className={styles.title}>
+        Book {resource.name}
+      </h3>
 
       <div className={styles.field}>
         <label htmlFor="booking-start-time">Start time</label>
@@ -107,8 +113,16 @@ function BookingForm({
         />
       </div>
 
-      {validationError !== undefined && <p className={styles.errorText}>{validationError}</p>}
-      {submitError !== undefined && <p className={styles.errorText}>{submitError}</p>}
+      {validationError !== undefined && (
+        <p role="alert" className={styles.errorText}>
+          {validationError}
+        </p>
+      )}
+      {submitError !== undefined && (
+        <p role="alert" className={styles.errorText}>
+          {submitError}
+        </p>
+      )}
 
       <div className={styles.actions}>
         <button type="submit" className={styles.submitButton} disabled={isSubmitting}>

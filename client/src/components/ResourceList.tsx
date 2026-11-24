@@ -81,9 +81,15 @@ function ResourceList({ tenantId, onBook }: ResourceListProps): React.JSX.Elemen
 
       <div className={styles.grid}>
         {resources.map((resource) => (
-          <article key={resource.id} className={styles.card}>
+          <article
+            key={resource.id}
+            className={styles.card}
+            aria-labelledby={`resource-${resource.id}-name`}
+          >
             <div className={styles.cardHeader}>
-              <h3 className={styles.cardName}>{resource.name}</h3>
+              <h3 id={`resource-${resource.id}-name`} className={styles.cardName}>
+                {resource.name}
+              </h3>
               <span className={styles.cardType}>{resource.type}</span>
             </div>
             <p className={styles.cardLocation}>{resource.location}</p>
