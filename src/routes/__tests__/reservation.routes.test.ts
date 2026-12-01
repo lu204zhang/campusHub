@@ -3,6 +3,7 @@ import type { Express } from 'express';
 
 import { createApp } from '../../createApp';
 import { ResourceModel, type IResource } from '../../models/Resource.model';
+import { bearer } from '../../test/tokens';
 
 const TENANT_A = 'tenant-a';
 const TENANT_B = 'tenant-b';
@@ -10,6 +11,18 @@ const TENANT_B = 'tenant-b';
 type ResourceSeed = Pick<IResource, 'tenantId' | 'name' | 'type' | 'location' | 'isAvailable'>;
 
 const app: Express = createApp();
+
+let user1: string;
+let user2: string;
+let tenantBUser: string;
+let staff: string;
+
+beforeAll(async () => {
+  user1 = await bearer({ tenantId: TENANT_A, userId: 'user-1' });
+  user2 = await bearer({ tenantId: TENANT_A, userId: 'user-2' });
+  tenantBUser = await bearer({ tenantId: TENANT_B, userId: 'user-1' });
+  staff = await bearer({ tenantId: TENANT_A, userId: 'staff-1', role: 'staff' });
+});
 
 async function seedResource(overrides: Partial<ResourceSeed> = {}): Promise<string> {
   const resource = await ResourceModel.create({
@@ -29,10 +42,9 @@ describe('POST /api/v1/reservations', () => {
 
     const response = await request(app)
       .post('/api/v1/reservations')
-      .set('X-Tenant-Id', TENANT_A)
+      .set('Authorization', user1)
       .send({
         resourceId,
-        userId: 'user-1',
         startTime: '2026-12-01T10:00:00.000Z',
         endTime: '2026-12-01T11:00:00.000Z',
       });
@@ -51,23 +63,18 @@ describe('POST /api/v1/reservations', () => {
 
   it('returns 409 Conflict when the booking overlaps an existing reservation', async () => {
     const resourceId = await seedResource();
-    const first = await request(app)
-      .post('/api/v1/reservations')
-      .set('X-Tenant-Id', TENANT_A)
-      .send({
-        resourceId,
-        userId: 'user-1',
-        startTime: '2026-12-01T10:00:00.000Z',
-        endTime: '2026-12-01T11:00:00.000Z',
-      });
+    const first = await request(app).post('/api/v1/reservations').set('Authorization', user1).send({
+      resourceId,
+      startTime: '2026-12-01T10:00:00.000Z',
+      endTime: '2026-12-01T11:00:00.000Z',
+    });
     expect(first.status).toBe(201);
 
     const response = await request(app)
       .post('/api/v1/reservations')
-      .set('X-Tenant-Id', TENANT_A)
+      .set('Authorization', user2)
       .send({
         resourceId,
-        userId: 'user-2',
         startTime: '2026-12-01T10:30:00.000Z',
         endTime: '2026-12-01T11:30:00.000Z',
       });
@@ -79,13 +86,14 @@ describe('POST /api/v1/reservations', () => {
     });
   });
 
-  it('returns 400 when the X-Tenant-Id header is missing', async () => {
+  it('returns 401 without a bearer token', async () => {
     const response = await request(app).post('/api/v1/reservations').send({});
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(401);
+    expect(response.headers['www-authenticate']).toBe('Bearer');
     expect(response.body).toEqual({
-      code: 'TENANT_ID_REQUIRED',
-      message: 'X-Tenant-Id header is required.',
+      code: 'UNAUTHENTICATED',
+      message: 'A valid bearer token is required.',
     });
   });
 
@@ -94,10 +102,9 @@ describe('POST /api/v1/reservations', () => {
 
     const response = await request(app)
       .post('/api/v1/reservations')
-      .set('X-Tenant-Id', TENANT_A)
+      .set('Authorization', user1)
       .send({
         resourceId,
-        userId: 'user-1',
         startTime: '2026-12-01T11:00:00.000Z',
         endTime: '2026-12-01T10:00:00.000Z',
       });
@@ -111,10 +118,9 @@ describe('POST /api/v1/reservations', () => {
 
     const response = await request(app)
       .post('/api/v1/reservations')
-      .set('X-Tenant-Id', TENANT_A)
+      .set('Authorization', user1)
       .send({
         resourceId,
-        userId: 'user-1',
         startTime: '2026-12-01T10:00:00.000Z',
         endTime: '2026-12-01T11:00:00.000Z',
       });
@@ -133,7 +139,7 @@ describe('GET /api/v1/resources', () => {
   });
 
   it('returns 200 OK with all of the tenant resources sorted by name', async () => {
-    const response = await request(app).get('/api/v1/resources').set('X-Tenant-Id', TENANT_A);
+    const response = await request(app).get('/api/v1/resources').set('Authorization', user1);
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual([
@@ -147,7 +153,7 @@ describe('GET /api/v1/resources', () => {
     const response = await request(app)
       .get('/api/v1/resources')
       .query({ type: 'ROOM' })
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual([
@@ -160,7 +166,7 @@ describe('GET /api/v1/resources', () => {
     const response = await request(app)
       .get('/api/v1/resources')
       .query({ isAvailable: 'false' })
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual([
@@ -172,7 +178,7 @@ describe('GET /api/v1/resources', () => {
     const response = await request(app)
       .get('/api/v1/resources')
       .query({ type: 'ROOM', isAvailable: 'true' })
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual([
@@ -184,7 +190,7 @@ describe('GET /api/v1/resources', () => {
     const response = await request(app)
       .get('/api/v1/resources')
       .query({ type: 'CLOSET' })
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
@@ -197,7 +203,7 @@ describe('GET /api/v1/resources', () => {
     const response = await request(app)
       .get('/api/v1/resources')
       .query({ isAvailable: 'yes' })
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -207,7 +213,7 @@ describe('GET /api/v1/resources', () => {
     const response = await request(app)
       .get('/api/v1/resources')
       .query({ type: '' })
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
@@ -219,17 +225,17 @@ describe('GET /api/v1/resources', () => {
   it('returns 400 when type is repeated', async () => {
     const response = await request(app)
       .get('/api/v1/resources?type=ROOM&type=LAB')
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
-  it('returns 400 when the X-Tenant-Id header is missing', async () => {
+  it('returns 401 without a bearer token', async () => {
     const response = await request(app).get('/api/v1/resources');
 
-    expect(response.status).toBe(400);
-    expect(response.body).toMatchObject({ code: 'TENANT_ID_REQUIRED' });
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({ code: 'UNAUTHENTICATED' });
   });
 });
 
@@ -246,10 +252,9 @@ describe('reservation lifecycle endpoints', () => {
   async function createReservationViaApi(forResourceId: string): Promise<{ id: string }> {
     const response = await request(app)
       .post('/api/v1/reservations')
-      .set('X-Tenant-Id', TENANT_A)
+      .set('Authorization', user1)
       .send({
         resourceId: forResourceId,
-        userId: 'user-1',
         startTime: '2026-12-01T10:00:00.000Z',
         endTime: '2026-12-01T11:00:00.000Z',
       });
@@ -266,10 +271,10 @@ describe('reservation lifecycle endpoints', () => {
     return { id: body.id };
   }
 
-  it('GET /user/:userId returns 200 with the user reservations', async () => {
+  it('GET /user/:userId returns 200 with the caller reservations', async () => {
     const response = await request(app)
       .get('/api/v1/reservations/user/user-1')
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual([expect.objectContaining({ id: reservationId, resourceId })]);
@@ -278,7 +283,7 @@ describe('reservation lifecycle endpoints', () => {
   it('PATCH /:id/cancel returns 200 with the cancelled reservation', async () => {
     const response = await request(app)
       .patch(`/api/v1/reservations/${reservationId}/cancel`)
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', user1);
 
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ id: reservationId, status: 'CANCELLED' });
@@ -287,7 +292,7 @@ describe('reservation lifecycle endpoints', () => {
   it('PATCH /:id/cancel returns 404 for another tenant', async () => {
     const response = await request(app)
       .patch(`/api/v1/reservations/${reservationId}/cancel`)
-      .set('X-Tenant-Id', TENANT_B);
+      .set('Authorization', tenantBUser);
 
     expect(response.status).toBe(404);
     expect(response.body).toEqual({
@@ -296,10 +301,10 @@ describe('reservation lifecycle endpoints', () => {
     });
   });
 
-  it('PATCH /:id/status returns 200 when confirming', async () => {
+  it('PATCH /:id/status returns 200 when staff confirm', async () => {
     const response = await request(app)
       .patch(`/api/v1/reservations/${reservationId}/status`)
-      .set('X-Tenant-Id', TENANT_A)
+      .set('Authorization', staff)
       .send({ status: 'CONFIRMED' });
 
     expect(response.status).toBe(200);
@@ -309,7 +314,7 @@ describe('reservation lifecycle endpoints', () => {
   it('PATCH /:id/status returns 400 for a status outside CONFIRMED and CANCELLED', async () => {
     const response = await request(app)
       .patch(`/api/v1/reservations/${reservationId}/status`)
-      .set('X-Tenant-Id', TENANT_A)
+      .set('Authorization', staff)
       .send({ status: 'PENDING' });
 
     expect(response.status).toBe(400);
@@ -319,14 +324,14 @@ describe('reservation lifecycle endpoints', () => {
   it('PATCH /:id/status returns 400 when the body is missing', async () => {
     const response = await request(app)
       .patch(`/api/v1/reservations/${reservationId}/status`)
-      .set('X-Tenant-Id', TENANT_A);
+      .set('Authorization', staff);
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ code: 'INVALID_STATUS_UPDATE_REQUEST' });
   });
 
   it('POST returns 400 when the body is missing', async () => {
-    const response = await request(app).post('/api/v1/reservations').set('X-Tenant-Id', TENANT_A);
+    const response = await request(app).post('/api/v1/reservations').set('Authorization', user1);
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ code: 'INVALID_RESERVATION_REQUEST' });
@@ -344,10 +349,9 @@ describe('centralized error handling', () => {
     try {
       const response = await request(app)
         .post('/api/v1/reservations')
-        .set('X-Tenant-Id', TENANT_A)
+        .set('Authorization', user1)
         .send({
           resourceId,
-          userId: 'user-1',
           startTime: '2026-12-01T10:00:00.000Z',
           endTime: '2026-12-01T11:00:00.000Z',
         });

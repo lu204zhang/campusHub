@@ -47,13 +47,30 @@ function isIdentifiedRecord(value: unknown): value is IdentifiedRecord {
   );
 }
 
+// Signs in through the E2E server's test-only token issuer, as the React client does.
+async function authHeaders(
+  request: APIRequestContext,
+  tenantId: string,
+  userId: string,
+): Promise<Record<string, string>> {
+  const response = await request.post(`${API_URL}/api/v1/__e2e__/token`, {
+    data: { tenantId, userId },
+  });
+  expect(response.ok()).toBe(true);
+  const body: unknown = await response.json();
+  if (typeof body !== 'object' || body === null || !('token' in body)) {
+    throw new Error('The E2E server did not issue a token.');
+  }
+  return { Authorization: `Bearer ${String(body.token)}` };
+}
+
 async function findResourceId(
   request: APIRequestContext,
   tenantId: string,
   name: string,
 ): Promise<string> {
   const response = await request.get(`${API_URL}/api/v1/resources`, {
-    headers: { 'X-Tenant-Id': tenantId },
+    headers: await authHeaders(request, tenantId, STUDENT),
   });
   expect(response.ok()).toBe(true);
   const body: unknown = await response.json();
@@ -77,10 +94,9 @@ interface ReservationSetup {
 async function reserveViaApi(request: APIRequestContext, setup: ReservationSetup): Promise<string> {
   const resourceId = await findResourceId(request, setup.tenantId, setup.resourceName);
   const response = await request.post(`${API_URL}/api/v1/reservations`, {
-    headers: { 'X-Tenant-Id': setup.tenantId },
+    headers: await authHeaders(request, setup.tenantId, setup.userId),
     data: {
       resourceId,
-      userId: setup.userId,
       startTime: toIsoString(setup.from),
       endTime: toIsoString(setup.to),
     },
@@ -96,10 +112,11 @@ async function reserveViaApi(request: APIRequestContext, setup: ReservationSetup
 async function cancelViaApi(
   request: APIRequestContext,
   tenantId: string,
+  ownerId: string,
   reservationId: string,
 ): Promise<void> {
   const response = await request.patch(`${API_URL}/api/v1/reservations/${reservationId}/cancel`, {
-    headers: { 'X-Tenant-Id': tenantId },
+    headers: await authHeaders(request, tenantId, ownerId),
   });
   expect(response.status()).toBe(200);
 }
@@ -110,7 +127,7 @@ async function countReservations(
   userId: string,
 ): Promise<number> {
   const response = await request.get(`${API_URL}/api/v1/reservations/user/${userId}`, {
-    headers: { 'X-Tenant-Id': tenantId },
+    headers: await authHeaders(request, tenantId, userId),
   });
   expect(response.ok()).toBe(true);
   const body: unknown = await response.json();
@@ -350,7 +367,7 @@ test.describe('Rule: A resource cannot be double-booked', () => {
       from: 'tomorrow 10:00',
       to: 'tomorrow 11:00',
     });
-    await cancelViaApi(request, TENANT_A, blockingId);
+    await cancelViaApi(request, TENANT_A, OTHER_STUDENT, blockingId);
     await openHomePage(page);
 
     await reserveThroughUi(page, 'Study Room 101', 'tomorrow 10:00', 'tomorrow 11:00');

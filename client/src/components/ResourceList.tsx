@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   fetchResources,
   resolveApiErrorMessage,
+  type Identity,
   type Resource,
   type ResourceType,
 } from '../api/campushubApi';
@@ -15,12 +16,12 @@ const RESOURCE_TYPE_FILTERS: ReadonlyArray<ResourceType | 'ALL'> = [
   'LAB',
 ];
 
-interface ResourceListProps {
-  tenantId: string;
+export interface ResourceListProps {
+  identity: Identity;
   onBook: (resource: Resource) => void;
 }
 
-function ResourceList({ tenantId, onBook }: ResourceListProps): React.JSX.Element {
+function ResourceList({ identity, onBook }: ResourceListProps): React.JSX.Element {
   const [typeFilter, setTypeFilter] = useState<ResourceType | 'ALL'>('ALL');
   const [resources, setResources] = useState<Resource[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -34,7 +35,7 @@ function ResourceList({ tenantId, onBook }: ResourceListProps): React.JSX.Elemen
       setError(undefined);
       try {
         const result = await fetchResources(
-          tenantId,
+          identity,
           typeFilter === 'ALL' ? undefined : typeFilter,
         );
         if (!cancelled) {
@@ -56,7 +57,7 @@ function ResourceList({ tenantId, onBook }: ResourceListProps): React.JSX.Elemen
     return (): void => {
       cancelled = true;
     };
-  }, [tenantId, typeFilter]);
+  }, [identity, typeFilter]);
 
   return (
     <section>

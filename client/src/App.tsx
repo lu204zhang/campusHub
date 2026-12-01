@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import './App.css';
 import { BookingForm } from './components/BookingForm';
 import { ResourceList } from './components/ResourceList';
 import { UserReservations } from './components/UserReservations';
-import type { Resource } from './api/campushubApi';
+import type { Identity, Resource } from './api/campushubApi';
 
 function App(): React.JSX.Element {
   const [tenantId, setTenantId] = useState<string>('tenant-a');
   const [userId, setUserId] = useState<string>('student-1');
+  // Stable per tenant/user so components only refetch when the identity actually changes.
+  const identity = useMemo<Identity>(() => ({ tenantId, userId }), [tenantId, userId]);
   const [bookingResource, setBookingResource] = useState<Resource | undefined>(undefined);
   const [bookingRefreshSignal, setBookingRefreshSignal] = useState<number>(0);
 
@@ -37,14 +39,13 @@ function App(): React.JSX.Element {
       </div>
 
       <h2 className="sectionHeading">Resources</h2>
-      <ResourceList tenantId={tenantId} onBook={setBookingResource} />
+      <ResourceList identity={identity} onBook={setBookingResource} />
 
       {bookingResource !== undefined && (
         <>
           <h2 className="sectionHeading">New booking</h2>
           <BookingForm
-            tenantId={tenantId}
-            userId={userId}
+            identity={identity}
             resource={bookingResource}
             onBooked={handleBooked}
             onCancel={() => setBookingResource(undefined)}
@@ -53,7 +54,7 @@ function App(): React.JSX.Element {
       )}
 
       <h2 className="sectionHeading">My bookings</h2>
-      <UserReservations tenantId={tenantId} userId={userId} refreshSignal={bookingRefreshSignal} />
+      <UserReservations identity={identity} refreshSignal={bookingRefreshSignal} />
     </div>
   );
 }

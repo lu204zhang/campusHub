@@ -34,11 +34,13 @@ export default defineConfig({
       stdout: 'pipe',
     },
     {
-      // Vite proxies /api/v1 to the API above (see vite.config.ts).
+      // Vite proxies /api/v1 to the API above (see vite.config.ts). VITE_DEV_AUTH makes the
+      // client get tokens from the E2E server, so a dev server started without it can't be reused.
       command: 'npm run dev -- --port 5173 --strictPort',
       url: CLIENT_URL,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 60_000,
+      env: { VITE_DEV_AUTH: 'true' },
     },
   ],
 });

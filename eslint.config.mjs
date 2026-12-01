@@ -1,11 +1,13 @@
 import eslint from '@eslint/js';
 import { defineConfig } from 'eslint/config';
+import pluginSecurity from 'eslint-plugin-security';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   { ignores: ['dist/', 'coverage/', 'node_modules/', 'client/', 'shared/'] },
   eslint.configs.recommended,
   tseslint.configs.recommended,
+  pluginSecurity.configs.recommended,
   {
     rules: {
       // Express identifies error middleware by arity, so unused parameters are kept with a `_` prefix.

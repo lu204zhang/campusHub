@@ -1,9 +1,13 @@
 import mongoose from 'mongoose';
 
 import { connectToDatabase } from '../database';
-import { getPort } from '../env';
+import { getJwtSecret, getPort } from '../env';
 
-const originalEnv = { PORT: process.env.PORT, MONGODB_URI: process.env.MONGODB_URI };
+const originalEnv = {
+  PORT: process.env.PORT,
+  MONGODB_URI: process.env.MONGODB_URI,
+  JWT_SECRET: process.env.JWT_SECRET,
+};
 
 function restoreEnv(name: keyof typeof originalEnv): void {
   const value = originalEnv[name];
@@ -17,6 +21,27 @@ function restoreEnv(name: keyof typeof originalEnv): void {
 afterEach(() => {
   restoreEnv('PORT');
   restoreEnv('MONGODB_URI');
+  restoreEnv('JWT_SECRET');
+});
+
+describe('getJwtSecret', () => {
+  it('rejects a missing JWT_SECRET', () => {
+    delete process.env.JWT_SECRET;
+
+    expect(() => getJwtSecret()).toThrow('JWT_SECRET environment variable must be set');
+  });
+
+  it('rejects a JWT_SECRET shorter than 32 characters', () => {
+    process.env.JWT_SECRET = 'too-short';
+
+    expect(() => getJwtSecret()).toThrow('at least 32 characters');
+  });
+
+  it('returns the secret as bytes for signing and verification', () => {
+    process.env.JWT_SECRET = 'a'.repeat(32);
+
+    expect(getJwtSecret()).toEqual(new TextEncoder().encode('a'.repeat(32)));
+  });
 });
 
 describe('getPort', () => {

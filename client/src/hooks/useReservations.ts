@@ -4,6 +4,7 @@ import {
   cancelReservation,
   fetchUserReservations,
   resolveApiErrorMessage,
+  type Identity,
   type Reservation,
 } from '../api/campushubApi';
 
@@ -15,11 +16,7 @@ interface UseReservationsResult {
   cancel: (reservationId: string) => Promise<void>;
 }
 
-function useReservations(
-  tenantId: string,
-  userId: string,
-  refreshSignal: number = 0,
-): UseReservationsResult {
+function useReservations(identity: Identity, refreshSignal: number = 0): UseReservationsResult {
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -29,14 +26,14 @@ function useReservations(
     setIsLoading(true);
     setError(undefined);
     try {
-      const result = await fetchUserReservations(tenantId, userId);
+      const result = await fetchUserReservations(identity);
       setReservations(result);
     } catch (loadError) {
       setError(resolveApiErrorMessage(loadError, 'Failed to load bookings.'));
     } finally {
       setIsLoading(false);
     }
-  }, [tenantId, userId]);
+  }, [identity]);
 
   useEffect(() => {
     void loadReservations();
@@ -47,7 +44,7 @@ function useReservations(
       setError(undefined);
       setCancellingId(reservationId);
       try {
-        await cancelReservation(tenantId, reservationId);
+        await cancelReservation(identity, reservationId);
         await loadReservations();
       } catch (cancelError) {
         setError(resolveApiErrorMessage(cancelError, 'Failed to cancel reservation.'));
@@ -55,7 +52,7 @@ function useReservations(
         setCancellingId(undefined);
       }
     },
-    [tenantId, loadReservations],
+    [identity, loadReservations],
   );
 
   return { reservations, isLoading, error, cancellingId, cancel };

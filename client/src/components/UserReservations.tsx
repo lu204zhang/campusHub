@@ -1,10 +1,9 @@
 import { useReservations } from '../hooks/useReservations';
-import type { Reservation } from '../api/campushubApi';
+import type { Identity, Reservation } from '../api/campushubApi';
 import styles from './UserReservations.module.css';
 
-interface UserReservationsProps {
-  tenantId: string;
-  userId: string;
+export interface UserReservationsProps {
+  identity: Identity;
   refreshSignal?: number;
 }
 
@@ -23,13 +22,11 @@ function formatRange(startTime: string, endTime: string): string {
 }
 
 function UserReservations({
-  tenantId,
-  userId,
+  identity,
   refreshSignal = 0,
 }: UserReservationsProps): React.JSX.Element {
   const { reservations, isLoading, error, cancellingId, cancel } = useReservations(
-    tenantId,
-    userId,
+    identity,
     refreshSignal,
   );
 

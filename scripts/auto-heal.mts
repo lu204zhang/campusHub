@@ -69,9 +69,16 @@ export function isTestPath(file: string): boolean {
   return file.includes('/__tests__/') || file.endsWith('.test.ts') || file.startsWith('src/test/');
 }
 
+// Paths come from log text and import specifiers, so keep only ones that stay inside src/.
+export function isInsideSrc(file: string): boolean {
+  return path.posix.normalize(file) === file && file.startsWith('src/') && !file.includes('..');
+}
+
 export function findReferencedFiles(log: string, root: string): string[] {
   const matches = log.match(/\bsrc\/[\w./-]+\.ts\b/g) ?? [];
-  return [...new Set(matches)].filter((file) => existsSync(path.join(root, file)));
+  return [...new Set(matches)].filter(
+    (file) => isInsideSrc(file) && existsSync(path.join(root, file)),
+  );
 }
 
 export function findRelativeImports(file: string, content: string, root: string): string[] {
@@ -82,8 +89,8 @@ export function findRelativeImports(file: string, content: string, root: string)
       continue;
     }
     const base = path.posix.join(path.posix.dirname(file), specifier);
-    const resolved = [`${base}.ts`, `${base}/index.ts`].find((candidate) =>
-      existsSync(path.join(root, candidate)),
+    const resolved = [`${base}.ts`, `${base}/index.ts`].find(
+      (candidate) => isInsideSrc(candidate) && existsSync(path.join(root, candidate)),
     );
     if (resolved !== undefined) {
       imports.push(resolved);

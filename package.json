@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "test": "jest"
+    "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js"
   },
   "engines": {
     "node": ">=24.21.0",
@@ -29,6 +29,7 @@
     "@types/node": "^26.6.2",
     "@types/supertest": "^7.2.1",
     "eslint": "^10.11.0",
+    "eslint-plugin-security": "^4.2.1",
     "jest": "^30.5.2",
     "mongodb-memory-server": "^11.3.0",
     "prettier": "^3.9.8",
@@ -41,6 +42,7 @@
   "dependencies": {
     "@campushub/shared-types": "file:./shared",
     "express": "^5.2.1",
-    "mongoose": "^9.10.1"
+    "jose": "^6.2.19",
+    "mongoose": "^9.13.1"
   }
 }

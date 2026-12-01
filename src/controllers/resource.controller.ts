@@ -58,7 +58,7 @@ const listResources = asyncHandler<Record<string, never>, Resource[] | ErrorResp
       filter.isAvailable = isAvailable;
     }
 
-    const resources = await listResourcesForTenant(request.tenantId, filter);
+    const resources = await listResourcesForTenant(request.auth.tenantId, filter);
     response.status(200).json(resources);
   },
 );

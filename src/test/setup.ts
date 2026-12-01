@@ -2,6 +2,8 @@ import os from 'node:os';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
+process.env.JWT_SECRET ??= 'jest-only-jwt-secret-that-is-at-least-32-characters';
+
 let mongoServer: MongoMemoryServer;
 
 beforeAll(async (): Promise<void> => {

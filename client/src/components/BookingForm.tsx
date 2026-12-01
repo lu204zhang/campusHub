@@ -4,14 +4,14 @@ import {
   CampusHubApiError,
   createReservation,
   resolveApiErrorMessage,
+  type Identity,
   type Reservation,
   type Resource,
 } from '../api/campushubApi';
 import styles from './BookingForm.module.css';
 
-interface BookingFormProps {
-  tenantId: string;
-  userId: string;
+export interface BookingFormProps {
+  identity: Identity;
   resource: Resource;
   onBooked: (reservation: Reservation) => void;
   onCancel: () => void;
@@ -41,8 +41,7 @@ function validateWindow(startTimeLocal: string, endTimeLocal: string): string | 
 }
 
 function BookingForm({
-  tenantId,
-  userId,
+  identity,
   resource,
   onBooked,
   onCancel,
@@ -65,9 +64,9 @@ function BookingForm({
     setSubmitError(undefined);
     setIsSubmitting(true);
     try {
-      const reservation = await createReservation(tenantId, {
+      const reservation = await createReservation(identity, {
         resourceId: resource.id,
-        userId,
+        userId: identity.userId,
         startTime: new Date(startTimeLocal).toISOString(),
         endTime: new Date(endTimeLocal).toISOString(),
       });
