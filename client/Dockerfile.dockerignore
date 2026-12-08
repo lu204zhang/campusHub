@@ -1,0 +1,12 @@
+# Used automatically for client/Dockerfile. The build context is the repository root, so allowlist
+# only the client and the shared types it depends on.
+*
+!shared/
+!client/
+client/node_modules
+client/dist
+client/test-results
+client/playwright-report
+client/blob-report
+client/playwright
+client/.env*

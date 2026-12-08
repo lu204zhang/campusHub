@@ -1,12 +1,13 @@
 import mongoose from 'mongoose';
 
 import { connectToDatabase } from '../database';
-import { getJwtSecret, getPort } from '../env';
+import { getAllowedOrigins, getJwtSecret, getPort } from '../env';
 
 const originalEnv = {
   PORT: process.env.PORT,
   MONGODB_URI: process.env.MONGODB_URI,
   JWT_SECRET: process.env.JWT_SECRET,
+  CLIENT_ORIGIN: process.env.CLIENT_ORIGIN,
 };
 
 function restoreEnv(name: keyof typeof originalEnv): void {
@@ -22,6 +23,36 @@ afterEach(() => {
   restoreEnv('PORT');
   restoreEnv('MONGODB_URI');
   restoreEnv('JWT_SECRET');
+  restoreEnv('CLIENT_ORIGIN');
+});
+
+describe('getAllowedOrigins', () => {
+  it('returns no origins when CLIENT_ORIGIN is unset', () => {
+    delete process.env.CLIENT_ORIGIN;
+
+    expect(getAllowedOrigins()).toEqual([]);
+  });
+
+  it('parses a comma-separated list and normalizes a trailing slash', () => {
+    process.env.CLIENT_ORIGIN = 'https://campushub-client.onrender.com/, http://localhost:5173';
+
+    expect(getAllowedOrigins()).toEqual([
+      'https://campushub-client.onrender.com',
+      'http://localhost:5173',
+    ]);
+  });
+
+  it.each([
+    ['a wildcard', '*'],
+    ['a value without a scheme', 'campushub-client.onrender.com'],
+    ['an origin with a path', 'https://campushub-client.onrender.com/app'],
+    ['a non-http scheme', 'ftp://campushub-client.onrender.com'],
+    ['an origin with credentials', 'https://user:pass@campushub-client.onrender.com'],
+  ])('rejects %s', (_label, value) => {
+    process.env.CLIENT_ORIGIN = value;
+
+    expect(() => getAllowedOrigins()).toThrow('CLIENT_ORIGIN entry');
+  });
 });
 
 describe('getJwtSecret', () => {

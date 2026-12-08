@@ -1,0 +1,58 @@
+# CampusHub full stack: React (Nginx) -> Express API -> MongoDB, on one private Compose network.
+# Secrets come from the git-ignored .env file next to this file (see .env-example).
+#   docker-compose up --build
+name: campushub
+
+services:
+  db:
+    image: mongo:latest
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
+    ports:
+      # Published on localhost only, for tools like mongosh or Compass; not reachable from the network.
+      - '127.0.0.1:27017:27017'
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: campushub-backend
+    restart: unless-stopped
+    environment:
+      PORT: '5000'
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (at least 32 characters) in .env}
+      # "db" is the database service's hostname on the Compose network.
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@db:27017/campushub?authSource=admin
+    ports:
+      - '5000:5000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    image: campushub-client
+    restart: unless-stopped
+    environment:
+      # Nginx forwards /api/ to the backend service over the Compose network.
+      API_UPSTREAM: http://backend:5000
+    ports:
+      - '3000:8080'
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  mongo-data:

@@ -1,0 +1,11 @@
+# Allowlist: send only what the backend image needs, so .env, .git and other files never reach the build.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!shared/
+!src/
+
+# Tests and test-only servers are never compiled into dist/.
+src/**/__tests__
+src/test

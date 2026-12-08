@@ -1,18 +1,26 @@
 import type { Express } from 'express';
 
 import { connectToDatabase } from './config/database';
-import { getJwtSecret, getPort } from './config/env';
+import { getAllowedOrigins, getJwtSecret, getPort } from './config/env';
 import { createApp } from './createApp';
 
-// Fail at startup, not on the first request, when JWT verification is not configured.
+// Fail at startup, not on the first request, when security configuration is missing or invalid.
+let allowedOrigins: string[] = [];
 try {
   getJwtSecret();
+  allowedOrigins = getAllowedOrigins();
 } catch (error: unknown) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
 }
 
-const app: Express = createApp();
+console.log(
+  allowedOrigins.length > 0
+    ? `CORS allows: ${allowedOrigins.join(', ')}`
+    : 'CORS: CLIENT_ORIGIN is not set, so only same-origin browser requests are allowed.',
+);
+
+const app: Express = createApp({ allowedOrigins });
 const port: number = getPort();
 
 connectToDatabase()

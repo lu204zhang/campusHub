@@ -1,0 +1,76 @@
+# Render Blueprint: deploys the CampusHub API and React client from this repository.
+# Spec: https://render.com/docs/blueprint-spec · Setup steps: docs/deployment.md
+#
+# Values marked `sync: false` are secrets or URLs you enter in the Render Dashboard when the
+# Blueprint is first applied; they are never stored in git.
+
+services:
+  # Express API, built from the multi-stage Dockerfile (Node 24, production dependencies only).
+  - type: web
+    name: campushub-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    # Deploy only after the CI workflow (lint + tests) passes on the linked branch.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - src/**
+        - shared/**
+        - package.json
+        - package-lock.json
+        - tsconfig.json
+        - Dockerfile
+        - .dockerignore
+      ignoredPaths:
+        - src/**/__tests__/**
+        - src/test/**
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # MongoDB Atlas connection string (mongodb+srv://...). Secret: entered in the Dashboard.
+      - key: MONGODB_URI
+        sync: false
+      # The live frontend URL, e.g. https://campushub-client.onrender.com (comma-separate several).
+      - key: CLIENT_ORIGIN
+        sync: false
+      # Render generates a random 256-bit value on first deploy.
+      - key: JWT_SECRET
+        generateValue: true
+
+  # React client, built by Vite and served from Render's CDN.
+  - type: web
+    name: campushub-client
+    runtime: static
+    buildCommand: cd client && npm ci --ignore-scripts && npm run build
+    staticPublishPath: ./client/dist
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - client/**
+        - shared/**
+      ignoredPaths:
+        - client/e2e/**
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      # Read by Vite at build time, e.g. https://campushub-api.onrender.com/api/v1
+      - key: VITE_API_BASE_URL
+        sync: false
+    routes:
+      # Single-page app: serve index.html for client-side routes.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
