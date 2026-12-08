@@ -451,6 +451,7 @@ test.describe('Rule: Students must sign in', () => {
     await form.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(form.getByRole('alert')).toHaveText('Invalid tenant, username or password.');
+    await expect(form.getByLabel('Password')).toHaveValue('');
     await expect(page.getByRole('heading', { name: 'Resources' })).toHaveCount(0);
   });
 

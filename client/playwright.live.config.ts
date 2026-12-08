@@ -11,10 +11,11 @@ export default defineConfig({
   retries: 0,
   // A free-tier API that has been idle needs up to about a minute to start.
   timeout: 180_000,
-  reporter: [['list'], ['./e2e/live/results-reporter.ts'], ['html', { open: 'never' }]],
+  // No traces or HTML report: they record typed values, and this run types a real password.
+  reporter: [['list'], ['./e2e/live/results-reporter.ts']],
   use: {
     baseURL: LIVE_BASE_URL,
-    trace: 'retain-on-failure',
+    trace: 'off',
     screenshot: 'only-on-failure',
   },
   projects: [

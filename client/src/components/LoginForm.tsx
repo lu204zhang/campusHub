@@ -29,11 +29,12 @@ function LoginForm({ onSignedIn }: LoginFormProps): React.JSX.Element {
         username: username.trim(),
         password,
       });
-      setPassword('');
       onSignedIn(identity);
     } catch (signInError) {
       setError(resolveApiErrorMessage(signInError, 'Could not sign in. Try again.'));
     } finally {
+      // Never leave a password in the page, even after a failed attempt.
+      setPassword('');
       setIsSubmitting(false);
     }
   }
