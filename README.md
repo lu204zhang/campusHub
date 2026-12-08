@@ -4,6 +4,18 @@ CampusHub is a multi-tenant system for booking campus resources such as study ro
 
 This repository contains the whole application: an Express and MongoDB API, a React web client, shared TypeScript types, tests, Docker files and the Render deployment manifest. This README is the starting point for new developers.
 
+## Demo video
+
+A 5-minute walkthrough on YouTube: <https://www.youtube.com/watch?v=p7QifeF76wY>
+
+[![CampusHub demo video](https://img.youtube.com/vi/p7QifeF76wY/hqdefault.jpg)](https://www.youtube.com/watch?v=p7QifeF76wY)
+
+It covers:
+
+- **Live app (about 2 minutes):** creating a reservation, the double-booking error and the user's active bookings.
+- **Agent steering (about 2 minutes):** the `CLAUDE.md` rules and how the agent was steered through a specific challenge.
+- **CI/CD and tests (about 1 minute):** passing GitHub Actions runs and the local test suites.
+
 ## Live production
 
 | What                     | URL                                                     |
@@ -16,6 +28,8 @@ Both services run on Render's free tier. After about 15 minutes without traffic 
 
 ## Contents
 
+- [Demo video](#demo-video)
+- [Live production](#live-production)
 - [Architecture](#architecture)
 - [Repository layout](#repository-layout)
 - [Prerequisites](#prerequisites)
