@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env -r ts-node/register src/app.ts",
     "e2e:server": "node -r ts-node/register src/test/e2e-server.ts",
+    "seed": "node --env-file-if-exists=.env -r ts-node/register src/scripts/seed.ts",
     "build": "tsc",
     "start": "node --env-file-if-exists=.env dist/app.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && tsc -p tsconfig.scripts.json",

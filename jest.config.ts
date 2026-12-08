@@ -15,6 +15,7 @@ const config: Config = {
     '!src/**/__tests__/**',
     '!src/types/**',
     '!src/app.ts',
+    '!src/scripts/**',
   ],
   coverageThreshold: {
     global: { statements: 80, branches: 80, functions: 80, lines: 80 },

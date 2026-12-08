@@ -5,6 +5,8 @@ const CLIENT_URL = 'http://localhost:5173';
 
 export default defineConfig({
   testDir: './e2e',
+  // e2e/live runs against the deployed site with its own config: playwright.live.config.ts.
+  testIgnore: '**/live/**',
   // Every test shares one E2E API and database, and reservation tests reset it, so run one at a time.
   fullyParallel: false,
   workers: 1,
@@ -34,13 +36,11 @@ export default defineConfig({
       stdout: 'pipe',
     },
     {
-      // Vite proxies /api/v1 to the API above (see vite.config.ts). VITE_DEV_AUTH makes the
-      // client get tokens from the E2E server, so a dev server started without it can't be reused.
+      // Vite proxies /api/v1 to the API above (see vite.config.ts).
       command: 'npm run dev -- --port 5173 --strictPort',
       url: CLIENT_URL,
-      reuseExistingServer: false,
+      reuseExistingServer: !process.env.CI,
       timeout: 60_000,
-      env: { VITE_DEV_AUTH: 'true' },
     },
   ],
 });

@@ -1,10 +1,10 @@
 # Acceptance scenarios for the CampusHub React client running against the Express API.
-# Labels, buttons and messages match the current UI. The Background data is what
-# src/test/e2e-server.ts seeds for the Playwright E2E run.
+# Labels, buttons and messages match the current UI. The Background data and accounts are what
+# src/test/e2e-server.ts seeds for the Playwright E2E run (all with the same test password).
 
 Feature: Campus Resource Reservation Engine
   As a student on a campus that uses CampusHub
-  I want to find campus resources and reserve them for a time window
+  I want to sign in, find campus resources and reserve them for a time window
   So that I can use a room, lab or piece of equipment without clashing with anyone else
 
   Background:
@@ -14,9 +14,37 @@ Feature: Campus Resource Reservation Engine
       | tenant-a | 3D Printer        | EQUIPMENT | Makerspace    | Available    |
       | tenant-a | Chemistry Lab     | LAB       | Mugar Hall    | Unavailable  |
       | tenant-b | Other Tenant Room | ROOM      | Elsewhere     | Available    |
-    And a student is on the CampusHub home page as user "student-1" of tenant "tenant-a"
+    And the following student accounts exist:
+      | tenant   | username  |
+      | tenant-a | student-1 |
+      | tenant-a | student-2 |
+      | tenant-b | student-1 |
+
+  Rule: Students must sign in
+
+    @auth
+    Scenario: A visitor sees only the sign-in form
+      When a visitor opens the CampusHub home page
+      Then they should see the "Sign in" form
+      And they should not see any resources
+
+    @auth
+    Scenario: A wrong password is rejected without revealing any data
+      When a visitor signs in as "student-1" of tenant "tenant-a" with a wrong password
+      Then they should see the error "Invalid tenant, username or password."
+      And they should not see any resources
+
+    @auth
+    Scenario: Signing out returns to the sign-in form
+      Given "student-1" of tenant "tenant-a" is signed in
+      When they click "Sign out"
+      Then they should see the "Sign in" form
+      And they should not see any resources
 
   Rule: Students can browse and filter their campus resources
+
+    Background:
+      Given "student-1" of tenant "tenant-a" is signed in
 
     @smoke
     Scenario: Student sees every resource on their campus
@@ -37,6 +65,9 @@ Feature: Campus Resource Reservation Engine
       Then the "Book" button for "Chemistry Lab" should be disabled
 
   Rule: Students can reserve an available resource for a future time window
+
+    Background:
+      Given "student-1" of tenant "tenant-a" is signed in
 
     @smoke @booking
     Scenario: Student successfully reserves an available study room
@@ -71,6 +102,9 @@ Feature: Campus Resource Reservation Engine
 
   Rule: A resource cannot be double-booked
 
+    Background:
+      Given "student-1" of tenant "tenant-a" is signed in
+
     @conflict
     Scenario: Student receives a conflict alert on an exact double-booking
       Given "3D Printer" is already reserved by "student-2" from "tomorrow 14:00" to "tomorrow 15:00"
@@ -94,6 +128,9 @@ Feature: Campus Resource Reservation Engine
 
   Rule: Students can manage their own reservations
 
+    Background:
+      Given "student-1" of tenant "tenant-a" is signed in
+
     Scenario: Student with no reservations sees an empty list
       Then their "My bookings" list should say "You have no bookings yet."
 
@@ -108,14 +145,16 @@ Feature: Campus Resource Reservation Engine
 
     @tenant-isolation
     Scenario: Student does not see another campus's resources
+      Given "student-1" of tenant "tenant-a" is signed in
       Then they should not see the resource "Other Tenant Room"
 
     @tenant-isolation
-    Scenario: Switching tenant shows only that campus's resources
-      When they change the Tenant ID to "tenant-b"
+    Scenario: A student of another campus sees only that campus's resources
+      Given "student-1" of tenant "tenant-b" is signed in
       Then they should see only the resource "Other Tenant Room"
 
     @tenant-isolation
     Scenario: Reservations from another campus are not visible
       Given user "student-1" of tenant "tenant-b" has reserved "Other Tenant Room" from "tomorrow 10:00" to "tomorrow 11:00"
+      And "student-1" of tenant "tenant-a" is signed in
       Then their "My bookings" list should say "You have no bookings yet."

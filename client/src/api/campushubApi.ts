@@ -1,19 +1,24 @@
 import type {
   ErrorResponse,
+  LoginRequest,
+  LoginResponse,
   Reservation,
   ReservationRequest,
   ReservationStatus,
   Resource,
   ResourceType,
+  UserRole,
 } from '@campushub/shared-types';
 
 type CreateReservationDTO = ReservationRequest;
 type ApiErrorResponse = ErrorResponse;
 
-/** Who the client is acting as; the API trusts only the signed token issued for it. */
+/** The signed-in user. Requests send only the access token; the API trusts nothing else. */
 interface Identity {
   tenantId: string;
   userId: string;
+  role: UserRole;
+  accessToken: string;
 }
 
 class CampusHubApiError extends Error {
@@ -29,10 +34,11 @@ class CampusHubApiError extends Error {
 }
 
 const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
-// There is no login yet: in development and E2E runs, tokens come from the E2E server's test-only issuer.
-const DEV_AUTH_ENABLED: boolean = import.meta.env.VITE_DEV_AUTH === 'true';
 
-const tokenCache = new Map<string, Promise<string>>();
+const SESSION_EXPIRED: ApiErrorResponse = {
+  code: 'SESSION_EXPIRED',
+  message: 'Your session has expired. Sign out and sign in again.',
+};
 
 function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
   if (typeof value !== 'object' || value === null) {
@@ -42,77 +48,46 @@ function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
   return typeof candidate.code === 'string' && typeof candidate.message === 'string';
 }
 
-function isTokenResponse(value: unknown): value is { token: string } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'token' in value &&
-    typeof value.token === 'string'
-  );
+async function toApiError(response: Response): Promise<CampusHubApiError> {
+  const body: unknown = await response.json().catch(() => undefined);
+  const errorBody: ApiErrorResponse = isApiErrorResponse(body)
+    ? body
+    : { code: 'UNKNOWN_ERROR', message: `Request failed with status ${response.status}.` };
+  return new CampusHubApiError(response.status, errorBody);
 }
 
-function tokenCacheKey(identity: Identity): string {
-  return JSON.stringify([identity.tenantId, identity.userId]);
-}
-
-async function requestDevToken(identity: Identity): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/__e2e__/token`, {
+async function login(credentials: LoginRequest): Promise<Identity> {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(identity),
+    body: JSON.stringify(credentials),
   });
-  const body: unknown = await response.json().catch(() => undefined);
-  if (!response.ok || !isTokenResponse(body)) {
-    throw new CampusHubApiError(
-      response.status,
-      isApiErrorResponse(body) ? body : { code: 'SIGN_IN_FAILED', message: 'Could not sign in.' },
-    );
+  if (!response.ok) {
+    throw await toApiError(response);
   }
-  return body.token;
-}
-
-async function getAccessToken(identity: Identity): Promise<string | undefined> {
-  if (!DEV_AUTH_ENABLED) {
-    return undefined;
-  }
-  const key = tokenCacheKey(identity);
-  let token = tokenCache.get(key);
-  if (token === undefined) {
-    token = requestDevToken(identity);
-    tokenCache.set(key, token);
-    void token.catch(() => tokenCache.delete(key));
-  }
-  return token;
+  const session = (await response.json()) as LoginResponse;
+  return { ...session.user, accessToken: session.token };
 }
 
 async function request<TResponse>(
   identity: Identity,
   path: string,
   init?: RequestInit,
-  isRetry = false,
 ): Promise<TResponse> {
-  const token = await getAccessToken(identity);
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
-      ...(token !== undefined ? { Authorization: `Bearer ${token}` } : {}),
+      Authorization: `Bearer ${identity.accessToken}`,
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...init?.headers,
     },
   });
 
-  // An expired cached token: drop it and retry once with a fresh one.
-  if (response.status === 401 && token !== undefined && !isRetry) {
-    tokenCache.delete(tokenCacheKey(identity));
-    return request<TResponse>(identity, path, init, true);
+  if (response.status === 401) {
+    throw new CampusHubApiError(401, SESSION_EXPIRED);
   }
-
   if (!response.ok) {
-    const body: unknown = await response.json().catch(() => undefined);
-    const errorBody: ApiErrorResponse = isApiErrorResponse(body)
-      ? body
-      : { code: 'UNKNOWN_ERROR', message: `Request failed with status ${response.status}.` };
-    throw new CampusHubApiError(response.status, errorBody);
+    throw await toApiError(response);
   }
 
   return (await response.json()) as TResponse;
@@ -170,6 +145,7 @@ export {
   createReservation,
   fetchResources,
   fetchUserReservations,
+  login,
   resolveApiErrorMessage,
   type CreateReservationDTO,
   type Identity,

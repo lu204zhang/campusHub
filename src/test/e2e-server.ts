@@ -4,85 +4,48 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { getPort } from '../config/env';
 import { createApp } from '../createApp';
 import { ReservationModel } from '../models/Reservation.model';
-import { ResourceModel, type IResource } from '../models/Resource.model';
-import type { Role } from '../types/auth';
-import { isSafeIdentifier } from '../utils/identifiers';
-import { signAccessToken } from './tokens';
+import { seedTenant } from '../services/seed.service';
 
-// In-memory test data only, so a fixed default secret is acceptable here and nowhere else.
+// In-memory test data only, so fixed defaults are acceptable here and nowhere else.
 process.env.JWT_SECRET ??= 'e2e-only-jwt-secret-that-is-at-least-32-characters';
+const E2E_USER_PASSWORD = process.env.E2E_USER_PASSWORD ?? 'e2e-only-password';
 
-type ResourceSeed = Pick<IResource, 'tenantId' | 'name' | 'type' | 'location' | 'isAvailable'>;
-
-// The React client defaults to tenant-a; the tenant-b row lets E2E tests check isolation.
-const E2E_RESOURCES: readonly ResourceSeed[] = [
-  {
+async function seedE2eData(): Promise<void> {
+  // Same accounts and data the Playwright tests sign in with (see client/e2e/support/session.ts).
+  await seedTenant({
     tenantId: 'tenant-a',
-    name: 'Study Room 101',
-    type: 'ROOM',
-    location: 'Snell Library',
-    isAvailable: true,
-  },
-  {
-    tenantId: 'tenant-a',
-    name: '3D Printer',
-    type: 'EQUIPMENT',
-    location: 'Makerspace',
-    isAvailable: true,
-  },
-  {
-    tenantId: 'tenant-a',
-    name: 'Chemistry Lab',
-    type: 'LAB',
-    location: 'Mugar Hall',
-    isAvailable: false,
-  },
-  {
+    resources: [
+      { name: 'Study Room 101', type: 'ROOM', location: 'Snell Library', isAvailable: true },
+      { name: '3D Printer', type: 'EQUIPMENT', location: 'Makerspace', isAvailable: true },
+      { name: 'Chemistry Lab', type: 'LAB', location: 'Mugar Hall', isAvailable: false },
+    ],
+    users: [
+      { username: 'student-1', role: 'student', password: E2E_USER_PASSWORD },
+      { username: 'student-2', role: 'student', password: E2E_USER_PASSWORD },
+    ],
+  });
+  // A second campus, so tests can check tenant isolation.
+  await seedTenant({
     tenantId: 'tenant-b',
-    name: 'Other Tenant Room',
-    type: 'ROOM',
-    location: 'Elsewhere',
-    isAvailable: true,
-  },
-];
+    resources: [
+      { name: 'Other Tenant Room', type: 'ROOM', location: 'Elsewhere', isAvailable: true },
+    ],
+    users: [{ username: 'student-1', role: 'student', password: E2E_USER_PASSWORD }],
+  });
+}
 
 async function startE2eServer(): Promise<void> {
   const mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());
-  await ResourceModel.insertMany(E2E_RESOURCES);
+  await seedE2eData();
 
-  const app = createApp();
+  // Every test signs in, so the per-account limit would otherwise trip during a full run.
+  const app = createApp({ loginRateLimit: { maxAttempts: 10_000, windowMs: 60_000 } });
   // Test-only: lets each E2E scenario start with the seeded resources and no reservations.
   app.post('/__e2e__/reset', (_request, response, next): void => {
     ReservationModel.deleteMany({})
       .then((): void => {
         response.status(204).end();
-      })
-      .catch(next);
-  });
-
-  // Test-only stand-in for an identity provider: the React client (VITE_DEV_AUTH=true) and the
-  // Playwright tests exchange a tenant and user ID for a signed token. Under /api/v1 so Vite proxies it.
-  app.post('/api/v1/__e2e__/token', (request, response, next): void => {
-    const body: unknown = request.body;
-    if (
-      typeof body !== 'object' ||
-      body === null ||
-      !('tenantId' in body) ||
-      !('userId' in body) ||
-      !isSafeIdentifier(body.tenantId) ||
-      !isSafeIdentifier(body.userId)
-    ) {
-      response.status(400).json({
-        code: 'INVALID_TOKEN_REQUEST',
-        message: 'tenantId and userId must be plain identifiers.',
-      });
-      return;
-    }
-    const role: Role = 'role' in body && body.role === 'staff' ? 'staff' : 'student';
-    signAccessToken({ tenantId: body.tenantId, userId: body.userId, role }, { expiresAt: '1h' })
-      .then((token): void => {
-        response.status(200).json({ token });
       })
       .catch(next);
   });

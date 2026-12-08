@@ -1,9 +1,12 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
+import { apiAuthHeaders, e2eAccount, signIn } from './support/session.ts';
+
 // Acceptance tests for e2e/scenarios/reservation.feature. "Given" steps that set up data go
 // straight to the API; the steps a student performs go through the UI.
 
 const API_URL = 'http://localhost:3000';
+const API_BASE_URL = `${API_URL}/api/v1`;
 const TENANT_A = 'tenant-a';
 const TENANT_B = 'tenant-b';
 const STUDENT = 'student-1';
@@ -47,21 +50,13 @@ function isIdentifiedRecord(value: unknown): value is IdentifiedRecord {
   );
 }
 
-// Signs in through the E2E server's test-only token issuer, as the React client does.
+// Signs in through the real login endpoint as one of the E2E server's seeded accounts.
 async function authHeaders(
   request: APIRequestContext,
   tenantId: string,
   userId: string,
 ): Promise<Record<string, string>> {
-  const response = await request.post(`${API_URL}/api/v1/__e2e__/token`, {
-    data: { tenantId, userId },
-  });
-  expect(response.ok()).toBe(true);
-  const body: unknown = await response.json();
-  if (typeof body !== 'object' || body === null || !('token' in body)) {
-    throw new Error('The E2E server did not issue a token.');
-  }
-  return { Authorization: `Bearer ${String(body.token)}` };
+  return apiAuthHeaders(request, API_BASE_URL, e2eAccount(tenantId, userId));
 }
 
 async function findResourceId(
@@ -136,9 +131,11 @@ async function countReservations(
 
 // --- UI helpers ---
 
-async function openHomePage(page: Page): Promise<void> {
+// The Background: a student is signed in to CampusHub as student-1 of tenant-a.
+async function openHomePage(page: Page, tenantId = TENANT_A, userId = STUDENT): Promise<void> {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'CampusHub' })).toBeVisible();
+  await signIn(page, e2eAccount(tenantId, userId));
 }
 
 function resourceCard(page: Page, name: string): Locator {
@@ -410,12 +407,10 @@ test.describe('Rule: Each campus only sees its own data', () => {
     await expect(resourceCard(page, 'Other Tenant Room')).toHaveCount(0);
   });
 
-  test("Switching tenant shows only that campus's resources @tenant-isolation", async ({
+  test("A student of another campus sees only that campus's resources @tenant-isolation", async ({
     page,
   }) => {
-    await openHomePage(page);
-
-    await page.getByLabel('Tenant ID').fill(TENANT_B);
+    await openHomePage(page, TENANT_B, STUDENT);
 
     await expect(resourceNames(page)).toHaveText(['Other Tenant Room']);
   });
@@ -435,5 +430,37 @@ test.describe('Rule: Each campus only sees its own data', () => {
 
     await expect(page.getByText('You have no bookings yet.')).toBeVisible();
     await expect(bookingsList(page).getByRole('listitem')).toHaveCount(0);
+  });
+});
+
+test.describe('Rule: Students must sign in', () => {
+  test('A visitor sees only the sign-in form @auth', async ({ page }) => {
+    await page.goto('/');
+
+    await expect(page.getByRole('form', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Resources' })).toHaveCount(0);
+  });
+
+  test('A wrong password is rejected without revealing any data @auth', async ({ page }) => {
+    await page.goto('/');
+    const form = page.getByRole('form', { name: 'Sign in' });
+
+    await form.getByLabel('Tenant ID').fill(TENANT_A);
+    await form.getByLabel('Username').fill(STUDENT);
+    await form.getByLabel('Password').fill('not-the-password');
+    await form.getByRole('button', { name: 'Sign in' }).click();
+
+    await expect(form.getByRole('alert')).toHaveText('Invalid tenant, username or password.');
+    await expect(page.getByRole('heading', { name: 'Resources' })).toHaveCount(0);
+  });
+
+  test('Signing out returns to the sign-in form @auth', async ({ page }) => {
+    await openHomePage(page);
+    await expect(page.getByText(`Signed in as ${STUDENT}`)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sign out' }).click();
+
+    await expect(page.getByRole('form', { name: 'Sign in' })).toBeVisible();
+    await expect(resourceNames(page)).toHaveCount(0);
   });
 });

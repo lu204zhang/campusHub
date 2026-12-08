@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
 
+import { InvalidCredentialsError } from '../services/auth.service';
 import {
   ReservationBusyError,
   ReservationConflictError,
@@ -19,6 +20,13 @@ function clientErrorStatus(error: unknown): number | undefined {
 }
 
 const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next): void => {
+  if (error instanceof InvalidCredentialsError) {
+    // One message for unknown users and wrong passwords, so accounts can't be enumerated.
+    const body: ErrorResponse = { code: 'INVALID_CREDENTIALS', message: error.message };
+    response.status(401).json(body);
+    return;
+  }
+
   if (error instanceof ReservationConflictError) {
     const body: ErrorResponse = { code: 'RESERVATION_CONFLICT', message: error.message };
     response.status(409).json(body);

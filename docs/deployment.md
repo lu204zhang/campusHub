@@ -1,5 +1,17 @@
 # Deploying CampusHub
 
+## Live deployment
+
+| What                          | URL                                                     |
+| ----------------------------- | ------------------------------------------------------- |
+| **Live Application URL**      | <https://campushub-client-gg15.onrender.com>            |
+| **Live API Health Check URL** | <https://campushub-api-om98.onrender.com/api/v1/health> |
+| Live API base URL             | `https://campushub-api-om98.onrender.com/api/v1`        |
+
+The live end-to-end confirmation (a reservation created through the public web interface) is recorded in [live-e2e-results.md](live-e2e-results.md); see [step 6](#6-live-end-to-end-confirmation).
+
+Both services run on Render's free tier: after about 15 minutes without traffic the API stops, and the next request takes up to a minute while it starts again. Open the health check URL first to wake it.
+
 Production layout:
 
 ```text
@@ -23,67 +35,93 @@ The frontend and API are on different origins, so the API only answers browsers 
    mongodb+srv://campushub-api:<password>@<cluster-host>/campushub?retryWrites=true&w=majority
    ```
 
-   This is your production `MONGODB_URI`. Keep it out of git and chat; it goes only into the Render Dashboard.
+   This is your production `MONGODB_URI`. Keep it out of git and chat; it goes only into the Render Dashboard and, briefly, your own terminal for [seeding](#5-seed-the-production-database).
 
 ## 2. Render (API and frontend)
 
 1. Push the repository, with `render.yaml` at its root, to GitHub.
 2. In the Render Dashboard, choose **New → Blueprint**, connect the repository, and apply it. Render creates `campushub-api` (Docker) and `campushub-client` (static site), and asks for the `sync: false` values:
 
-   | Variable            | Service          | Value                                       |
-   | ------------------- | ---------------- | ------------------------------------------- |
-   | `MONGODB_URI`       | campushub-api    | The Atlas string from step 1                |
-   | `CLIENT_ORIGIN`     | campushub-api    | `https://campushub-client.onrender.com`     |
-   | `VITE_API_BASE_URL` | campushub-client | `https://campushub-api.onrender.com/api/v1` |
+   | Variable            | Service          | Value (this deployment)                          |
+   | ------------------- | ---------------- | ------------------------------------------------ |
+   | `MONGODB_URI`       | campushub-api    | The Atlas string from step 1                     |
+   | `CLIENT_ORIGIN`     | campushub-api    | `https://campushub-client-gg15.onrender.com`     |
+   | `VITE_API_BASE_URL` | campushub-client | `https://campushub-api-om98.onrender.com/api/v1` |
 
-3. Render normally gives each service `https://<name>.onrender.com`, but it adds a suffix if that name is taken. Once both services exist, check their real URLs in the Dashboard. If they differ, update `CLIENT_ORIGIN` (then redeploy the API) and `VITE_API_BASE_URL` (then **rebuild** the client, since Vite bakes it into the JavaScript at build time).
+3. Render gives each service `https://<name>.onrender.com`, adding a suffix such as `-om98` when that name is taken, so check the real URLs in the Dashboard. If a value is wrong, update `CLIENT_ORIGIN` (then redeploy the API) or `VITE_API_BASE_URL` (then **Manual Deploy → Clear build cache & deploy** the client, since Vite bakes it into the JavaScript at build time).
 4. `autoDeployTrigger: checksPass` means later pushes deploy only after the CI workflow (lint and tests) passes.
 
 ## 3. Production environment audit
 
-| Variable            | Service      | Set by                         | Secret  | Purpose                                                                                      |
-| ------------------- | ------------ | ------------------------------ | ------- | -------------------------------------------------------------------------------------------- |
-| `NODE_ENV`          | API          | `render.yaml` (`production`)   | No      | Production mode (also set in the Dockerfile)                                                 |
-| `MONGODB_URI`       | API          | Dashboard (`sync: false`)      | **Yes** | Atlas connection string                                                                      |
-| `JWT_SECRET`        | API          | Render (`generateValue: true`) | **Yes** | Signing key for access tokens; must be ≥ 32 characters or the API refuses to start           |
-| `CLIENT_ORIGIN`     | API          | Dashboard (`sync: false`)      | No      | Comma-separated browser origins allowed by CORS; validated at startup (no `*`, no paths)     |
-| `PORT`              | API          | Render, automatically          | No      | The port the API listens on; the app reads it                                                |
-| `NODE_VERSION`      | Client build | `render.yaml` (`24`)           | No      | Node version for `npm run build`                                                             |
-| `VITE_API_BASE_URL` | Client build | Dashboard (`sync: false`)      | No      | The API's base URL. Every `VITE_` value is public, because it ends up in the browser bundle. |
+| Variable                                                         | Used by                 | Set where                               | Secret              | Purpose                                                                                      |
+| ---------------------------------------------------------------- | ----------------------- | --------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                       | API                     | `render.yaml` (`production`)            | No                  | Production mode (also set in the Dockerfile)                                                 |
+| `MONGODB_URI`                                                    | API                     | Render Dashboard (`sync: false`)        | **Yes**             | Atlas connection string                                                                      |
+| `JWT_SECRET`                                                     | API                     | Render (`generateValue: true`)          | **Yes**             | Signing key for access tokens; must be ≥ 32 characters or the API refuses to start           |
+| `CLIENT_ORIGIN`                                                  | API                     | Render Dashboard (`sync: false`)        | No                  | Comma-separated browser origins allowed by CORS; validated at startup (no `*`, no paths)     |
+| `PORT`                                                           | API                     | Render, automatically                   | No                  | The port the API listens on; the app reads it                                                |
+| `NODE_VERSION`                                                   | Client build            | `render.yaml` (`24`)                    | No                  | Node version for `npm run build`                                                             |
+| `VITE_API_BASE_URL`                                              | Client build            | Render Dashboard (`sync: false`)        | No                  | The API's base URL. Every `VITE_` value is public, because it ends up in the browser bundle. |
+| `SEED_STUDENT_PASSWORD`, `SEED_STAFF_PASSWORD`, `SEED_TENANT_ID` | `npm run seed`          | Your terminal only, never Render or git | **Yes** (passwords) | Demo accounts created by [step 5](#5-seed-the-production-database)                           |
+| `LIVE_PASSWORD`                                                  | `npm run test:e2e:live` | Your terminal only                      | **Yes**             | Password of the seeded account used by [step 6](#6-live-end-to-end-confirmation)             |
 
-**Must not be set in production:** `VITE_DEV_AUTH`. It makes the client fetch tokens from the E2E server's test-only token route, which doesn't exist in production. `MONGO_ROOT_USERNAME` and `MONGO_ROOT_PASSWORD` are only for local `docker-compose`.
+`MONGO_ROOT_USERNAME` and `MONGO_ROOT_PASSWORD` are only for local `docker-compose` and are not used in production.
 
-**On startup** the API logs the origins CORS allows, for example `CORS allows: https://campushub-client.onrender.com`. It exits with a clear message if `JWT_SECRET` is missing or `CLIENT_ORIGIN` is malformed.
+**On startup** the API logs the origins CORS allows, for example `CORS allows: https://campushub-client-gg15.onrender.com`. It exits with a clear message if `JWT_SECRET` is missing or `CLIENT_ORIGIN` is malformed.
 
 ## 4. Verify CORS and the environment
 
-Replace the URLs if Render gave your services different names.
-
 ```bash
-curl -s https://campushub-api.onrender.com/api/v1/health
+curl -s https://campushub-api-om98.onrender.com/api/v1/health
 ```
 
-The frontend's preflight is allowed: expect `204` with `access-control-allow-origin: https://campushub-client.onrender.com`.
+The frontend's preflight is allowed: expect `204` with `access-control-allow-origin: https://campushub-client-gg15.onrender.com`.
 
 ```bash
-curl -si -X OPTIONS https://campushub-api.onrender.com/api/v1/resources -H "Origin: https://campushub-client.onrender.com" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization"
+curl -si -X OPTIONS https://campushub-api-om98.onrender.com/api/v1/resources -H "Origin: https://campushub-client-gg15.onrender.com" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization"
 ```
 
 Any other site's preflight is refused: expect `403` and no `access-control-allow-origin` header.
 
 ```bash
-curl -si -X OPTIONS https://campushub-api.onrender.com/api/v1/resources -H "Origin: https://evil.example.com" -H "Access-Control-Request-Method: GET"
+curl -si -X OPTIONS https://campushub-api-om98.onrender.com/api/v1/resources -H "Origin: https://evil.example.com" -H "Access-Control-Request-Method: GET"
 ```
 
-In the browser, open the frontend with DevTools → Network: calls to the API should show a `204` preflight and then the real request, with no CORS errors in the console. Until a real login exists, data requests return `401`, because nothing in production issues tokens. That is expected and shows authentication is enforced.
+## 5. Seed the production database
 
-To test an authenticated call by hand, copy `JWT_SECRET` from the API's Environment page into your shell as `JWT_SECRET`, then run this from the repository root to sign a 10-minute student token:
+The live site needs resources to book and an account to sign in with. `npm run seed` creates them idempotently: running it again updates them, and resets the passwords, instead of making duplicates. It creates three resources and `student-1` (plus `staff-1` if `SEED_STAFF_PASSWORD` is set) in tenant `tenant-a`.
 
-```bash
-node --input-type=module -e "import { SignJWT } from 'jose'; console.log(await new SignJWT({ tenantId: 'tenant-a', role: 'student' }).setProtectedHeader({ alg: 'HS256' }).setSubject('student-1').setIssuer('campushub').setAudience('campushub-api').setExpirationTime('10m').sign(new TextEncoder().encode(process.env.JWT_SECRET)))"
+Run it from the repository root in PowerShell. Values set in the shell take precedence over `.env`, and they last only for this terminal session:
+
+```powershell
+$env:MONGODB_URI = Read-Host "Atlas connection string (with /campushub)"
 ```
+
+```powershell
+$env:SEED_STUDENT_PASSWORD = Read-Host "Choose a password for student-1 (at least 12 characters)"
+```
+
+```powershell
+npm run seed
+```
+
+Expect `Seeded database "campushub", tenant "tenant-a": 3 resources, users student-1.` Then sign in on the [live site](https://campushub-client-gg15.onrender.com) with tenant `tenant-a`, username `student-1` and that password.
+
+## 6. Live end-to-end confirmation
+
+`client/e2e/live/reservation.live.spec.ts` drives the public web interface with Playwright: it signs in, books an available resource in a free future slot, checks that **My bookings** shows it as `PENDING`, takes a screenshot, and then cancels the booking so repeated runs don't fill the calendar. Each run is recorded in [live-e2e-results.md](live-e2e-results.md), with the screenshot in `docs/live-e2e/`.
+
+```powershell
+$env:LIVE_PASSWORD = Read-Host "Password for student-1"
+```
+
+```powershell
+npm --prefix client run test:e2e:live
+```
+
+Without `LIVE_PASSWORD` the test is skipped and the existing record is kept. Set `LIVE_BASE_URL`, `LIVE_TENANT_ID` or `LIVE_USERNAME` to test another deployment or account.
 
 ## Notes
 
-- **Free tier sleep:** free Render web services stop after about 15 minutes without traffic, and the next request takes up to a minute while the API starts again.
 - **Same-origin setups don't need CORS:** the local `docker-compose` stack serves the API through Nginx on the same origin, so `CLIENT_ORIGIN` stays unset there.
+- **Accounts:** there is no self-service sign-up or password reset yet; accounts come from `npm run seed`, which can also reset a password.

@@ -5,30 +5,28 @@
   text-align: left;
 }
 
-.identityBar {
+.sessionBar {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 32px;
 }
 
-.identityField {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.identityField label {
-  font-size: 13px;
+.sessionText {
+  margin: 0;
   color: var(--text);
 }
 
-.identityField input {
-  padding: 6px 10px;
+.signOutButton {
+  padding: 6px 12px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  font: inherit;
-  color: var(--text-h);
   background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
 }
 
 .sectionHeading {

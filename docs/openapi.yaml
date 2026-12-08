@@ -3,10 +3,11 @@ info:
   title: CampusHub API
   description: >-
     Multi-tenant campus resource management API. Every endpoint except the
-    health check requires a bearer JWT. The tenant, user and role are taken
-    from the verified token, never from headers or the request body, and all
-    data is scoped to the token's tenant.
-  version: 1.1.0
+    health check and sign-in requires a bearer JWT, obtained from
+    POST /auth/login. The tenant, user and role are taken from the verified
+    token, never from headers or the request body, and all data is scoped to
+    the token's tenant.
+  version: 1.2.0
 servers:
   - url: /api/v1
     description: Base API path
@@ -15,12 +16,59 @@ security:
   - bearerAuth: []
 
 tags:
+  - name: Auth
+    description: Signing in
   - name: Resources
     description: Campus resources available for reservation
   - name: Reservations
     description: Reservations made against campus resources
 
 paths:
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Sign in
+      description: >-
+        Exchanges a tenant, username and password for a bearer token valid for
+        one hour. Unknown users and wrong passwords get the same 401 response.
+        Each account is limited to 10 attempts per 15 minutes.
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Invalid tenant, username or password.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many sign-in attempts for this account; retry after the Retry-After delay.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
   /resources:
     get:
       tags:
@@ -398,6 +446,53 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    LoginRequest:
+      type: object
+      required:
+        - tenantId
+        - username
+        - password
+      properties:
+        tenantId:
+          $ref: '#/components/schemas/Identifier'
+        username:
+          $ref: '#/components/schemas/Identifier'
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 256
+
+    LoginResponse:
+      type: object
+      required:
+        - token
+        - expiresAt
+        - user
+      properties:
+        token:
+          type: string
+          description: Bearer token for the Authorization header.
+        expiresAt:
+          type: string
+          format: date-time
+        user:
+          type: object
+          required:
+            - userId
+            - tenantId
+            - role
+          properties:
+            userId:
+              type: string
+            tenantId:
+              type: string
+            role:
+              type: string
+              enum:
+                - student
+                - staff
 
     ErrorResponse:
       type: object
