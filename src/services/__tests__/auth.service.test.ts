@@ -34,8 +34,9 @@ describe('auth.service login', () => {
     expect(session.user).toEqual({ userId: 'student-1', tenantId: 'tenant-a', role: 'student' });
   });
 
-  it('issues tokens that expire in one hour', async () => {
-    const before = Date.now();
+  it('issues tokens that expire one hour after sign-in, matching the token exp claim', async () => {
+    // JWT expiry has whole-second precision, so compare in seconds.
+    const beforeSeconds = Math.floor(Date.now() / 1000);
 
     const session = await login({
       tenantId: 'tenant-a',
@@ -43,9 +44,12 @@ describe('auth.service login', () => {
       password: PASSWORD,
     });
 
-    const lifetimeMs = new Date(session.expiresAt).getTime() - before;
-    expect(lifetimeMs).toBeGreaterThan(59 * 60 * 1000);
-    expect(lifetimeMs).toBeLessThanOrEqual(60 * 60 * 1000);
+    const afterSeconds = Math.floor(Date.now() / 1000);
+    const expiresAtSeconds = new Date(session.expiresAt).getTime() / 1000;
+    expect(expiresAtSeconds).toBeGreaterThanOrEqual(beforeSeconds + 3600);
+    expect(expiresAtSeconds).toBeLessThanOrEqual(afterSeconds + 3600);
+    const { payload } = await jwtVerify(session.token, getJwtSecret());
+    expect(payload.exp).toBe(expiresAtSeconds);
   });
 
   it('carries the staff role for staff accounts', async () => {
