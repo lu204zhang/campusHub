@@ -1,6 +1,6 @@
 # CampusHub Security Scan Results
 
-**Scanned:** 2026-12-01 04:18 UTC on working tree based on commit `d514310` · Node v24.21.0 · npm 11.19.1 · ESLint 10.11.0 · eslint-plugin-security 4.2.1
+**Scanned:** 2026-12-08 06:54 UTC on working tree based on commit `a757c4d` · Node v24.21.0 · npm 11.19.1 · ESLint 10.16.0 · eslint-plugin-security 4.2.1
 
 **Result: clean. Zero high-severity and zero critical vulnerabilities** in dependencies and source files. Findings and fixes are described in [security-audit.md](security-audit.md).
 
@@ -8,7 +8,7 @@
 
 | Scan                                                           | Critical | High | Moderate | Low | Total |
 | -------------------------------------------------------------- | -------- | ---- | -------- | --- | ----- |
-| Backend dependencies, all (`npm audit`)                        | 0        | 0    | 20       | 0   | 20    |
+| Backend dependencies, all (`npm audit`)                        | 0        | 0    | 18       | 0   | 18    |
 | Backend dependencies, production only (`npm audit --omit=dev`) | 0        | 0    | 0        | 0   | 0     |
 | Client dependencies (`client/`, `npm audit`)                   | 0        | 0    | 0        | 0   | 0     |
 
@@ -18,7 +18,9 @@
 
 **Gate:** `npm audit --audit-level=high` exits with code 0, the CI-friendly check that no high or critical advisory exists (see section 2).
 
-**The 20 moderate advisories** are all in `glob` and `minimatch`, pulled in by two dev-only tools, Jest and ESLint. They do not ship to production (the production-only audit is clean). `npm audit fix --dry-run` resolves none of them, and `npm audit fix --force` would downgrade Jest across a major version (to 30.4.2), so they are accepted for now and should be re-checked when Jest and ESLint release updated dependencies.
+**The 18 moderate advisories** are all in `glob` and `minimatch` inside Jest's dependency tree. They are dev-only and do not ship to production (the production-only audit is clean). `npm audit fix --dry-run` resolves none of them, and `npm audit fix --force` would downgrade Jest across a major version (to 30.4.2), so they are accepted for now and should be re-checked when Jest releases updated dependencies.
+
+**Re-scan on 2026-12-08:** a newly published **critical** advisory affected `cross-spawn` 7.0.0–7.1.0 (command injection on Windows, GHSA-ghv9-86vm-4v8m and two related advisories), pulled in by dev tooling only. `npm audit fix` resolved it without breaking changes (`cross-spawn` 7.0.6 → 7.1.2, `eslint` 10.11 → 10.16), which also cleared the two ESLint-related moderate advisories.
 
 **Before remediation** the backend had 2 high-severity advisories in production dependencies: body-parser 2.3.0 (GHSA-27r3-jxmh-p828) and mongoose 9.10.1 (GHSA-8332-j7wj-wjw4 and three related advisories). Both were fixed by upgrading to body-parser 2.4.0 and mongoose 9.13.1.
 
@@ -31,10 +33,11 @@ Command (in `repository root`): `npm audit --audit-level=high`. Exit code: **0**
 ```text
 # npm audit report
 
-glob  9.0.0 - 14.0.5
+glob  <=14.0.5
 Severity: moderate
 Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal - https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
 Glob : `ignore` patterns lack the braceExpandMax limit applied to `pattern` - https://github.com/advisories/GHSA-qxr8-q827-836c
+Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces - https://github.com/advisories/GHSA-c6wh-w8c3-cv3g
 Depends on vulnerable versions of minimatch
 fix available via `npm audit fix --force`
 Will install jest@30.4.2, which is a breaking change
@@ -109,24 +112,16 @@ node_modules/test-exclude/node_modules/glob
           Depends on vulnerable versions of jest-snapshot
           node_modules/jest-resolve-dependencies
 
-minimatch  7.0.0 - 11.0.0
+minimatch  7.0.0 - 11.0.7
 Severity: moderate
 minimatch has potential denial of service via globparts amplification - https://github.com/advisories/GHSA-g3hv-75wg-m249
+minimatch: minimatch.escape() output matches more or less than the literal input - https://github.com/advisories/GHSA-c859-jr93-m5j4
 fix available via `npm audit fix --force`
 Will install jest@30.4.2, which is a breaking change
 node_modules/minimatch
 node_modules/test-exclude/node_modules/glob/node_modules/minimatch
-  @eslint/config-array  0.23.0 - 0.23.5
-  Depends on vulnerable versions of minimatch
-  node_modules/@eslint/config-array
-  eslint  10.0.0-alpha.0 - 10.14.0
-  Depends on vulnerable versions of minimatch
-  node_modules/eslint
 
-20 moderate severity vulnerabilities
-
-To address issues that do not require attention, run:
-  npm audit fix
+18 moderate severity vulnerabilities
 
 To address all issues (including breaking changes), run:
   npm audit fix --force
@@ -155,10 +150,11 @@ Command (in `repository root`): `npm audit`. Exit code: **1**.
 ```text
 # npm audit report
 
-glob  9.0.0 - 14.0.5
+glob  <=14.0.5
 Severity: moderate
 Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal - https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
 Glob : `ignore` patterns lack the braceExpandMax limit applied to `pattern` - https://github.com/advisories/GHSA-qxr8-q827-836c
+Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces - https://github.com/advisories/GHSA-c6wh-w8c3-cv3g
 Depends on vulnerable versions of minimatch
 fix available via `npm audit fix --force`
 Will install jest@30.4.2, which is a breaking change
@@ -233,24 +229,16 @@ node_modules/test-exclude/node_modules/glob
           Depends on vulnerable versions of jest-snapshot
           node_modules/jest-resolve-dependencies
 
-minimatch  7.0.0 - 11.0.0
+minimatch  7.0.0 - 11.0.7
 Severity: moderate
 minimatch has potential denial of service via globparts amplification - https://github.com/advisories/GHSA-g3hv-75wg-m249
+minimatch: minimatch.escape() output matches more or less than the literal input - https://github.com/advisories/GHSA-c859-jr93-m5j4
 fix available via `npm audit fix --force`
 Will install jest@30.4.2, which is a breaking change
 node_modules/minimatch
 node_modules/test-exclude/node_modules/glob/node_modules/minimatch
-  @eslint/config-array  0.23.0 - 0.23.5
-  Depends on vulnerable versions of minimatch
-  node_modules/@eslint/config-array
-  eslint  10.0.0-alpha.0 - 10.14.0
-  Depends on vulnerable versions of minimatch
-  node_modules/eslint
 
-20 moderate severity vulnerabilities
-
-To address issues that do not require attention, run:
-  npm audit fix
+18 moderate severity vulnerabilities
 
 To address all issues (including breaking changes), run:
   npm audit fix --force
@@ -271,7 +259,7 @@ No warning is in application code (middleware, services, controllers, routes, mo
 | `scripts/auto-heal.mts:193`                               | `detect-non-literal-fs-filename` | False positive | Writes only paths in the set of application files that were sent to the AI agent; test files and any other path are rejected first.                                                                             |
 | `scripts/auto-heal.mts:210, 234, 246, 261, 262, 263, 270` | `detect-non-literal-fs-filename` | False positive | Paths come from environment variables set by the CI workflow itself (`GITHUB_OUTPUT`, `AUTO_HEAL_SUMMARY`, `AUTO_HEAL_LOG`, `AUTO_HEAL_DIR`, `AUTO_HEAL_RESPONSE`), not from users. The script runs only in CI. |
 | `scripts/auto-heal.mts:200`                               | `detect-object-injection`        | False positive | `process.env[name]` is read only with variable names hard-coded at the call sites.                                                                                                                              |
-| `src/config/__tests__/config.test.ts:13, 15, 17`          | `detect-object-injection`        | False positive | Test code; `name` is typed as one of three fixed environment-variable names.                                                                                                                                    |
+| `src/config/__tests__/config.test.ts:14, 16, 18`          | `detect-object-injection`        | False positive | Test code; `name` is typed as one of four fixed environment-variable names.                                                                                                                                     |
 
 ### Full ESLint output
 
@@ -295,9 +283,9 @@ D:\data\luluData\NEU\Course\5500_FoundationSE\Labs\campushub-backend\scripts\aut
   270:17  warning  Found readFileSync from package "node:fs" with non literal argument at index 0    security/detect-non-literal-fs-filename
 
 D:\data\luluData\NEU\Course\5500_FoundationSE\Labs\campushub-backend\src\config\__tests__\config.test.ts
-  13:17  warning  Variable Assigned to Object Injection Sink  security/detect-object-injection
-  15:12  warning  Generic Object Injection Sink               security/detect-object-injection
-  17:5   warning  Generic Object Injection Sink               security/detect-object-injection
+  14:17  warning  Variable Assigned to Object Injection Sink  security/detect-object-injection
+  16:12  warning  Generic Object Injection Sink               security/detect-object-injection
+  18:5   warning  Generic Object Injection Sink               security/detect-object-injection
 
 ✖ 16 problems (0 errors, 16 warnings)
 
